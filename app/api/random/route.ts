@@ -6,33 +6,33 @@ import Site from '@/lib/models/siteModel';
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    
+
     const searchParams = request.nextUrl.searchParams;
     const category = searchParams.get('category');
     const year = searchParams.get('year');
-    
-    // Build query filter
+
     const filter: any = { isApproved: true };
     if (category) {
-      filter.category = category;
+      // "Interactive,Game" matches either category
+      filter.category = { $in: category.split(',').map((c) => c.trim()) };
     }
     if (year) {
       filter.year = parseInt(year);
     }
-    
-    const count = await Site.countDocuments(filter);
-    
-    if (count === 0) {
+
+    // One round trip instead of countDocuments + skip
+    const [site] = await Site.aggregate([{ $match: filter }, { $sample: { size: 1 } }]);
+
+    if (!site) {
       return NextResponse.json(
         { error: 'No approved sites available' },
         { status: 404 }
       );
     }
-    
-    const random = Math.floor(Math.random() * count);
-    const site = await Site.findOne(filter).skip(random);
-    
-    return NextResponse.json(site);
+
+    return NextResponse.json(site, {
+      headers: { 'Cache-Control': 'no-store' },
+    });
   } catch (error) {
     console.error('Error fetching random site:', error);
     return NextResponse.json(

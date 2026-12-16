@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,10 +33,10 @@ interface Site {
 }
 
 const CATEGORIES = [
-  { name: "Visual & Trippy", dbCategory: "art", emoji: "👁️", description: "Mind-bending visuals" },
-  { name: "Art & Aesthetic", dbCategory: "art", emoji: "🎨", description: "Beautiful and creative" },
-  { name: "Interactive & Games", dbCategory: "interactive", emoji: "🎮", description: "Playful experiences" },
-  { name: "Completely Useless", dbCategory: "fun", emoji: "🗿", description: "Just for fun" },
+  { name: "Visual & Trippy", dbCategory: "Art,Relaxing", emoji: "👁️", description: "Mind-bending visuals" },
+  { name: "Art & Aesthetic", dbCategory: "Art,Music", emoji: "🎨", description: "Beautiful and creative" },
+  { name: "Interactive & Games", dbCategory: "Interactive,Game", emoji: "🎮", description: "Playful experiences" },
+  { name: "Completely Useless", dbCategory: "Humor", emoji: "🗿", description: "Just for fun" },
 ];
 
 export default function Home() {
@@ -102,31 +102,58 @@ export default function Home() {
     localStorage.setItem("favorites", JSON.stringify(favorites));
   }, [favorites]);
 
+  const randomUrl = (category?: string | null, year?: number | null) => {
+    const params = new URLSearchParams();
+    if (category) params.append("category", category);
+    if (year) params.append("year", year.toString());
+    return "/api/random" + (params.toString() ? "?" + params.toString() : "");
+  };
+
+  const requestSite = async (url: string): Promise<Site> => {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error("Failed to fetch random site");
+    return response.json();
+  };
+
+  // Keep one site ready per filter so a click can open it with no wait
+  const prefetched = useRef<{ key: string; site: Site | null; promise: Promise<Site> } | null>(null);
+
+  const prefetch = (key: string) => {
+    const entry = { key, site: null as Site | null, promise: requestSite(key) };
+    entry.promise.then((s) => { entry.site = s; }).catch(() => {
+      if (prefetched.current === entry) prefetched.current = null;
+    });
+    prefetched.current = entry;
+  };
+
+  useEffect(() => {
+    prefetch(randomUrl());
+  }, []);
+
   const fetchRandomSite = async (category?: string | null, year?: number | null) => {
-    setLoading(true);
+    const key = randomUrl(category, year);
+    const ready = prefetched.current?.key === key ? prefetched.current : null;
     setError(null);
-    
+
+    // Already fetched: open inside the click so it is instant and not popup-blocked
+    if (ready?.site) {
+      setCurrentSite(ready.site);
+      window.open(ready.site.url, "_blank");
+      prefetch(key);
+      return;
+    }
+
+    // Not ready yet: open the tab now, point it at the site when it arrives
+    const tab = window.open("about:blank", "_blank");
+    setLoading(true);
     try {
-      let url = "/api/random";
-      const params = new URLSearchParams();
-      if (category) params.append("category", category);
-      if (year) params.append("year", year.toString());
-      if (params.toString()) url += "?" + params.toString();
-      
-      const response = await fetch(url);
-      
-      if (!response.ok) {
-        throw new Error("Failed to fetch random site");
-      }
-      
-      const data = await response.json();
+      const data = await (ready ? ready.promise : requestSite(key));
       setCurrentSite(data);
-      
-      // Open site in new tab
-      if (data && data.url) {
-        window.open(data.url, '_blank');
-      }
+      if (tab) tab.location.href = data.url;
+      else window.open(data.url, "_blank");
+      prefetch(key);
     } catch (err) {
+      tab?.close();
       setError("Could not load a random site. Please try again.");
       console.error(err);
     } finally {

@@ -46,6 +46,8 @@ const SiteSchema = new Schema<ISite>({
   },
 });
 
+SiteSchema.index({ isApproved: 1, category: 1, year: 1 });
+
 const Site: Model<ISite> = mongoose.models.Site || mongoose.model<ISite>('Site', SiteSchema);
 
 export default Site;
