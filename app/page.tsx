@@ -116,14 +116,21 @@ export default function Home() {
   };
 
   // Keep one site ready per filter so a click can open it with no wait
-  const prefetched = useRef<{ key: string; site: Site | null; promise: Promise<Site> } | null>(null);
+  type Prefetch = { site: Site | null; promise: Promise<Site> };
+  const prefetched = useRef(new Map<string, Prefetch>());
 
   const prefetch = (key: string) => {
-    const entry = { key, site: null as Site | null, promise: requestSite(key) };
+    const entry: Prefetch = { site: null, promise: requestSite(key) };
     entry.promise.then((s) => { entry.site = s; }).catch(() => {
-      if (prefetched.current === entry) prefetched.current = null;
+      if (prefetched.current.get(key) === entry) prefetched.current.delete(key);
     });
-    prefetched.current = entry;
+    prefetched.current.set(key, entry);
+  };
+
+  const prefetchCategory = (categoryName: string) => {
+    const dbCategory = CATEGORIES.find((cat) => cat.name === categoryName)?.dbCategory;
+    const key = randomUrl(dbCategory);
+    if (!prefetched.current.has(key)) prefetch(key);
   };
 
   useEffect(() => {
@@ -132,7 +139,7 @@ export default function Home() {
 
   const fetchRandomSite = async (category?: string | null, year?: number | null) => {
     const key = randomUrl(category, year);
-    const ready = prefetched.current?.key === key ? prefetched.current : null;
+    const ready = prefetched.current.get(key) ?? null;
     setError(null);
 
     // Already fetched: open inside the click so it is instant and not popup-blocked
@@ -475,6 +482,7 @@ export default function Home() {
               <div className="flex gap-4">
                 <Button
                   onClick={() => handleCategorySelect(CATEGORIES[0].name)}
+                  onPointerEnter={() => prefetchCategory(CATEGORIES[0].name)}
                   className="h-14 px-6 text-lg rounded-xl border-2 border-black text-black hover:opacity-90 transition-all text-left justify-start w-[250px] relative z-10"
                   style={{ backgroundColor: '#D1E2FF' }}
                 >
@@ -482,6 +490,7 @@ export default function Home() {
                 </Button>
           <Button
                   onClick={() => handleCategorySelect(CATEGORIES[1].name)}
+                  onPointerEnter={() => prefetchCategory(CATEGORIES[1].name)}
                   className="h-14 px-6 text-lg rounded-xl border-2 border-black text-black hover:opacity-90 transition-all text-left justify-start w-[250px] relative z-10"
                   style={{ backgroundColor: '#D1E2FF' }}
                 >
@@ -493,6 +502,7 @@ export default function Home() {
               <div className="relative">
             <Button
                   onClick={() => handleCategorySelect(CATEGORIES[2].name)}
+                  onPointerEnter={() => prefetchCategory(CATEGORIES[2].name)}
                   className="h-14 px-6 text-lg rounded-xl border-2 border-black text-black hover:opacity-90 transition-all text-left justify-start w-[250px] relative z-10"
                   style={{ backgroundColor: '#D1E2FF' }}
                 >
@@ -504,6 +514,7 @@ export default function Home() {
               <div className="relative">
           <Button
                   onClick={() => handleCategorySelect(CATEGORIES[3].name)}
+                  onPointerEnter={() => prefetchCategory(CATEGORIES[3].name)}
                   className="h-14 px-6 text-lg rounded-xl border-2 border-black text-black hover:opacity-90 transition-all text-left justify-start w-[250px] relative z-10"
                   style={{ backgroundColor: '#D1E2FF' }}
                 >
